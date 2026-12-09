@@ -374,7 +374,37 @@ async function getGiltData(request, env) {
   }
 }
 
+// Constant-time compare so the token can't be guessed by response timing.
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+// /api/refresh-gilt-data bypasses the daily cache and spends paid/limited
+// upstream API quota, so it needs ADMIN_TOKEN (set with
+// `wrangler secret put ADMIN_TOKEN`). With no token configured it stays locked.
+function isAuthorized(request, env) {
+  if (!env.ADMIN_TOKEN) return false;
+  const auth = request.headers.get('Authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  return timingSafeEqual(token, env.ADMIN_TOKEN);
+}
+
 async function refreshGiltData(request, env) {
+  if (request.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405, headers: { ...JSON_HEADERS, 'Cache-Control': 'no-cache', 'Allow': 'POST' }
+    });
+  }
+  if (!isAuthorized(request, env)) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401, headers: { ...JSON_HEADERS, 'Cache-Control': 'no-cache' }
+    });
+  }
   try {
     const cache = caches.default;
     await cache.delete(new Request(GILT_CACHE_KEY));
@@ -391,7 +421,8 @@ async function refreshGiltData(request, env) {
     }
     return new Response(body, { headers: { ...JSON_HEADERS, 'Cache-Control': 'no-cache' } });
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    console.error('Refresh failed:', error);
+    return new Response(JSON.stringify({ error: 'Refresh failed' }), {
       status: 500, headers: { ...JSON_HEADERS, 'Cache-Control': 'no-cache' }
     });
   }
