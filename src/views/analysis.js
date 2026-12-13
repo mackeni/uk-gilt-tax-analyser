@@ -268,7 +268,6 @@ export async function renderAnalysisPage(request, env) {
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Origin-Agent-Cluster': '?1',
       'X-Permitted-Cross-Domain-Policies': 'none',
-      'Clear-Site-Data': '"cache", "cookies", "storage"'
     }
   });
 }
